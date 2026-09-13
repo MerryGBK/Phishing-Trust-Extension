@@ -1,0 +1,6 @@
+pandas>=2.0
+requests>=2.31
+tldextract>=5.1
+python-whois>=0.9.4
+tqdm>=4.66
+scikit-learn>=1.4
