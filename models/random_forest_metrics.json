@@ -1,0 +1,33 @@
+{
+  "model": "random_forest",
+  "best_config": {
+    "name": "deep",
+    "n_estimators": 300,
+    "max_depth": null,
+    "min_samples_leaf": 1
+  },
+  "validation_metrics": {
+    "precision": 0.9795361527967258,
+    "recall": 0.9573333333333334,
+    "f1": 0.9683074848280513,
+    "auc_roc": 0.9911635555555555
+  },
+  "test_metrics": {
+    "precision": 0.9811574697173621,
+    "recall": 0.972,
+    "f1": 0.9765572672471534,
+    "auc_roc": 0.9950835555555555
+  },
+  "top_features": {
+    "num_subdomains": 0.25705796439147677,
+    "url_length": 0.2548734479760757,
+    "num_special_chars": 0.15958940040587327,
+    "domain_age_days": 0.07836882325463575,
+    "uses_shortener": 0.06611905333835952,
+    "ssl_issuer_Amazon": 0.036188957070410796,
+    "ssl_validity_days": 0.025727368764961712,
+    "suffix_other": 0.017219655475242165,
+    "has_https": 0.013871049327658883,
+    "suffix_com": 0.010216833913048848
+  }
+}
