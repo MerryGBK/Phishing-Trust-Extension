@@ -1,35 +1,35 @@
 {
   "model": "xgboost",
   "best_config": {
-    "name": "aggressive",
-    "max_depth": 7,
-    "learning_rate": 0.2,
-    "subsample": 1.0,
-    "colsample_bytree": 1.0,
-    "trees_used": 55
+    "name": "balanced",
+    "max_depth": 5,
+    "learning_rate": 0.1,
+    "subsample": 0.8,
+    "colsample_bytree": 0.8,
+    "trees_used": 328
   },
   "validation_metrics": {
-    "precision": 0.9821182943603851,
-    "recall": 0.952,
-    "f1": 0.966824644549763,
-    "auc_roc": 0.9915902222222223
+    "precision": 0.9578804347826086,
+    "recall": 0.94,
+    "f1": 0.9488559892328399,
+    "auc_roc": 0.9870426666666666
   },
   "test_metrics": {
-    "precision": 0.9838709677419355,
-    "recall": 0.976,
-    "f1": 0.9799196787148594,
-    "auc_roc": 0.9949724444444445
+    "precision": 0.9700272479564033,
+    "recall": 0.9493333333333334,
+    "f1": 0.9595687331536388,
+    "auc_roc": 0.9910942222222222
   },
   "top_features": {
-    "num_subdomains": 0.6305904388427734,
-    "uses_shortener": 0.24009081721305847,
-    "url_length": 0.018229693174362183,
-    "has_https": 0.01629023812711239,
-    "has_valid_ssl": 0.009367458522319794,
-    "ssl_issuer_Amazon": 0.009260548278689384,
-    "suffix_io": 0.0087045943364501,
-    "suffix_to": 0.0054517630487680435,
-    "domain_age_missing": 0.004945479333400726,
-    "num_special_chars": 0.004932601936161518
+    "uses_shortener": 0.2693473696708679,
+    "suffix_me": 0.10556278377771378,
+    "suffix_app": 0.08698809146881104,
+    "ssl_issuer_Amazon": 0.06954780966043472,
+    "url_length": 0.06905578821897507,
+    "has_https": 0.06133541837334633,
+    "suffix_dev": 0.027173811569809914,
+    "num_special_chars": 0.02346702478826046,
+    "suffix_io": 0.0216195248067379,
+    "ssl_issuer_missing": 0.019794883206486702
   }
 }

@@ -27,6 +27,7 @@ import argparse
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from tqdm import tqdm
 
@@ -54,9 +55,44 @@ def load_legitimate_urls(n: int) -> pd.DataFrame:
         sys.exit(f"Missing {path} - run 'python src/download_data.py' first.")
     # Tranco format: rank,domain (no header)
     df = pd.read_csv(path, names=["rank", "domain"])
-    df["url"] = "https://" + df["domain"]
-    df["label"] = 0
-    return df.sample(n=min(n, len(df)), random_state=42).reset_index(drop=True)[["url", "label"]]
+    sampled = df.sample(n=min(n, len(df)), random_state=42).reset_index(drop=True)
+
+    # Tranco lists bare apex domains only (e.g. "google.com"), never the
+    # subdomain a real visitor's browser bar actually shows (e.g.
+    # "www.google.com"). Naively building every legitimate URL as
+    # "https://" + domain gives EVERY SINGLE legitimate example
+    # num_subdomains == 0, while PhishTank's phishing URLs are real,
+    # as-visited URLs that much more often DO carry a subdomain.
+    #
+    # Left uncorrected, a classifier doesn't learn "has a subdomain" as a
+    # phishing signal at all - it learns "has a subdomain" as a proxy for
+    # "which of the two source CSVs this row came from". This was
+    # confirmed empirically during backend testing: num_subdomains
+    # dominated every model's feature importance, and the deployed model
+    # flagged www.google.com itself as 99.9% likely phishing.
+    #
+    # Reconstructing realistic subdomain variety - most legitimate sites
+    # are reached via "www.", a smaller share via other common
+    # subdomains, and some via the bare domain - removes that artifact
+    # without needing to change anything else in the pipeline.
+    rng = np.random.RandomState(42)
+    subdomain_roll = rng.rand(len(sampled))
+    common_subdomains = ["mail", "shop", "blog", "support", "m", "news", "app"]
+    chosen_subdomains = rng.choice(common_subdomains, size=len(sampled))
+
+    urls = []
+    for i in range(len(sampled)):
+        domain = sampled.loc[i, "domain"]
+        if subdomain_roll[i] < 0.55:
+            urls.append(f"https://www.{domain}")
+        elif subdomain_roll[i] < 0.65:
+            urls.append(f"https://{chosen_subdomains[i]}.{domain}")
+        else:
+            urls.append(f"https://{domain}")
+
+    sampled["url"] = urls
+    sampled["label"] = 0
+    return sampled[["url", "label"]]
 
 
 def main():
