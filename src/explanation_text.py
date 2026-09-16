@@ -1,0 +1,257 @@
+"""
+explanation_text.py
+--------------------
+A rule-based Natural Language Generation (NLG) layer that translates the
+top SHAP-contributing features (already computed in inference.py) into a
+short, plain-English paragraph - the kind of explanation a non-technical
+end user actually wants ("this site is risky because it's brand new and
+has no valid certificate"), not a bullet list of raw feature names.
+
+WHY RULE-BASED, NOT AN EXTERNAL LLM CALL
+--------------------------------------------
+Sending the SHAP output to an external AI API (e.g. calling out to a
+hosted language model) was considered and rejected for this project:
+    - It would require an API key, per-request cost, and a live internet
+      connection - undermining the "real-time, self-contained" design
+      goal in Architecture Overview Section 2.1, and adding a new,
+      unpredictable point of failure to the ~2-second response target.
+    - It would make the explanation NON-DETERMINISTIC - the same input
+      could produce different wording on different runs, which is hard
+      to defend, test, or reason about, and sits awkwardly inside a
+      project whose whole premise is explainability.
+    - It would add an unrelated privacy consideration (sending the
+      visited URL to a further third party) on top of the ones already
+      documented in the proposal's Ethical/Legal/Risk section.
+
+Instead, this module uses a fixed set of sentence templates - one per
+feature. This is fully deterministic and fully explainable: every
+sentence in the output can be traced back to an exact rule in this file.
+
+WHY EACH TEMPLATE RETURNS ITS OWN POLARITY, RATHER THAN TRUSTING THE RAW
+SHAP SIGN
+------------------------------------------------------------------------
+An earlier version picked each sentence's wording from the feature's raw
+SHAP contribution sign directly (positive -> "risk" phrasing, negative ->
+"legitimate" phrasing). This produced sentences that could be internally
+contradictory: SHAP values are a LOCAL attribution for one specific
+prediction, and can occasionally show a well-established, decades-old
+domain with a (small, positive) risk-increasing contribution - an
+artefact of how the model weighed it for that one row, not a claim that
+old domains are risky. Wording chosen purely from that sign produced
+sentences like "the domain has existed for 29 years, and newly
+registered domains are disproportionately used for phishing" - true
+individually, contradictory together.
+
+Every template below instead returns (text, polarity): the TEXT is
+always derived from the actual data value alone, so it is always
+factually coherent on its own; POLARITY (+1 leans risky, -1 leans
+legitimate, 0 neutral) reflects what the sentence itself plainly says.
+generate_explanation() groups sentences by this self-declared polarity
+against the overall verdict - never by the raw SHAP sign - so a sentence
+can never be labelled as supporting a conclusion it doesn't actually
+support.
+
+USAGE
+-----
+    from explanation_text import generate_explanation
+    text = generate_explanation(trust_score, risk_level, top_factors)
+"""
+
+
+def _format_days(days: float) -> str:
+    days = int(days)
+    if days >= 365:
+        years = days / 365
+        return f"about {years:.0f} year{'s' if years >= 1.5 else ''}"
+    return f"{days} day{'s' if days != 1 else ''}"
+
+
+def _url_length(value, contribution):
+    n = int(value)
+    if n >= 60:
+        return (f"the web address is unusually long ({n} characters), a pattern "
+                 "often used to hide or disguise the real destination"), 1
+    if n <= 30:
+        return (f"the web address is short and simple ({n} characters), typical "
+                 "of an established, easy-to-remember address"), -1
+    return f"the web address is a moderate length ({n} characters)", 0
+
+
+def _domain_age_days(value, contribution):
+    age = _format_days(value)
+    days = int(value)
+    if days < 180:
+        return (f"the domain was registered quite recently ({age} ago), and "
+                 "newly registered domains are disproportionately used for phishing"), 1
+    return (f"the domain has existed for {age}, which is typical of an "
+             "established, trustworthy site"), -1
+
+
+def _domain_age_missing(value, contribution):
+    if value >= 0.5:
+        return ("the domain's registration date could not be verified, which "
+                 "can happen when ownership details are deliberately hidden"), 1
+    return None, 0
+
+
+def _num_subdomains(value, contribution):
+    n = int(value)
+    if n == 0:
+        return ("the address has no subdomains (just the plain domain name), "
+                 "a simple structure typical of a direct, legitimate address"), -1
+    if n == 1:
+        return ("the address uses a single subdomain (e.g. 'www'), which is "
+                 "normal for most legitimate sites"), -1
+    return (f"the address uses {n} subdomains, a structure sometimes used to "
+             "make a fake address look more official"), 1
+
+
+def _uses_shortener(value, contribution):
+    if value >= 0.5:
+        return ("the link uses a URL-shortening service, which can be used to "
+                 "disguise the true destination"), 1
+    return None, 0
+
+
+def _has_https(value, contribution):
+    if value < 0.5:
+        return ("the connection is not secured with HTTPS, which is unusual "
+                 "for a legitimate modern website"), 1
+    return ("the connection uses a secure HTTPS connection, consistent with "
+             "standard practice"), -1
+
+
+def _has_valid_ssl(value, contribution):
+    if value < 0.5:
+        return "no valid SSL certificate could be confirmed for this site", 1
+    return "the site presents a valid SSL certificate", -1
+
+
+def _ssl_validity_days(value, contribution):
+    days = int(value)
+    if days == 0:
+        return None, 0  # no certificate seen at all - has_valid_ssl already covers this
+    if days < 30:
+        return (f"the SSL certificate is valid for an unusually short period "
+                 f"({days} days), typical of low-cost, automated certificates "
+                 "common in throwaway phishing infrastructure"), 1
+    return (f"the SSL certificate has a standard validity period ({days} days)"), -1
+
+
+def _num_special_chars(value, contribution):
+    n = int(value)
+    if n >= 5:
+        return (f"the URL contains {n} special characters, often used to "
+                 "disguise or imitate a legitimate address"), 1
+    return None, 0
+
+
+def _suffix(feature_name, value, contribution):
+    tld = feature_name.replace("suffix_", "")
+    if tld in ("other", "missing"):
+        return None, 0
+    # A small, illustrative set of TLDs disproportionately seen in the
+    # collected phishing data (see SHAP top-features analysis) - not an
+    # exhaustive or authoritative list, just enough to make the sentence
+    # meaningful without overclaiming.
+    risky_tlds = {"tk", "ml", "ga", "cf", "gq", "xyz", "top", "click", "shop", "site"}
+    if tld in risky_tlds:
+        return (f"the domain ending (.{tld}) is one seen more often on "
+                 "disposable or malicious sites than on established ones"), 1
+    return f"the domain ending (.{tld}) is a common, standard top-level domain", -1
+
+
+def _ssl_issuer(feature_name, value, contribution):
+    if value < 0.5:
+        return None, 0  # this row isn't actually using this issuer
+    issuer = feature_name.replace("ssl_issuer_", "")
+    if issuer in ("other", "missing"):
+        return None, 0
+    return (f"the SSL certificate is issued by {issuer}, a widely recognised "
+             "certificate authority"), -1
+
+
+# Maps a feature name to a function(value, contribution) -> (str | None, int).
+# The returned int is the sentence's own polarity (+1 risky, -1 legitimate,
+# 0 neutral) - see module docstring for why this is self-declared rather
+# than taken from the raw SHAP sign.
+_TEMPLATES = {
+    "url_length": _url_length,
+    "domain_age_days": _domain_age_days,
+    "domain_age_missing": _domain_age_missing,
+    "num_subdomains": _num_subdomains,
+    "uses_shortener": _uses_shortener,
+    "has_https": _has_https,
+    "has_valid_ssl": _has_valid_ssl,
+    "ssl_validity_days": _ssl_validity_days,
+    "num_special_chars": _num_special_chars,
+}
+
+MAX_SENTENCES = 3
+
+_OPENERS = {
+    "safe": "This site looks trustworthy overall.",
+    "caution": "This site shows a mix of signals and deserves a second look.",
+    "high_risk": "This site shows several signs commonly associated with phishing.",
+}
+
+
+def _sentence_for_factor(factor: dict):
+    name = factor["feature"]
+    value = factor["value"]
+    contribution = factor["shap_contribution"]
+
+    if name in _TEMPLATES:
+        return _TEMPLATES[name](value, contribution)
+    if name.startswith("suffix_"):
+        return _suffix(name, value, contribution)
+    if name.startswith("ssl_issuer_"):
+        return _ssl_issuer(name, value, contribution)
+    return None, 0
+
+
+def generate_explanation(trust_score: int, risk_level: str, top_factors: list) -> str:
+    """Builds a short paragraph: one opening sentence set by risk_level,
+    followed by up to MAX_SENTENCES clauses drawn from the top SHAP
+    factors (already sorted by magnitude by inference.py).
+
+    Sentences whose OWN polarity agrees with the overall verdict (e.g. a
+    risk-leaning sentence when the site was flagged high_risk) are used
+    as the main supporting reasons. A sentence that leans the other way
+    is still real and worth surfacing, but is phrased as an explicit,
+    self-consistent caveat rather than mixed in as if it were
+    straightforward supporting evidence.
+    """
+    verdict_wants_positive = risk_level != "safe"
+
+    agreeing, disagreeing = [], []
+    for factor in top_factors:
+        sentence, polarity = _sentence_for_factor(factor)
+        if not sentence or polarity == 0:
+            continue
+        supports_verdict = (polarity > 0) == verdict_wants_positive
+        (agreeing if supports_verdict else disagreeing).append(sentence)
+
+    opener = _OPENERS.get(risk_level, "")
+
+    clauses = agreeing[:MAX_SENTENCES]
+
+    if not clauses:
+        # Edge case: none of the top factors happened to have a polarity
+        # matching the verdict (can happen when the strongest SHAP
+        # contributors are ones this file doesn't have a strongly-worded
+        # template for). Fall back to whatever was found rather than
+        # returning a bare, unexplained opener.
+        fallback = disagreeing[:MAX_SENTENCES]
+        if not fallback:
+            return opener
+        body = "The main contributing factors were: " + "; and ".join(fallback) + "."
+        return f"{opener} {body}"
+
+    body = "This is because " + "; and ".join(clauses) + "."
+    result = f"{opener} {body}"
+
+    if disagreeing and len(clauses) < MAX_SENTENCES:
+        result += f" One factor did point the other way: {disagreeing[0]}."
+
+    return result

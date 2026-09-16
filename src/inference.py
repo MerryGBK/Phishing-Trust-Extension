@@ -31,6 +31,7 @@ from feature_extraction import extract_all_features
 from preprocess import engineer_features, apply_preprocessor
 from explain_shap import build_tree_explainer
 from risk_scoring import combine_scores
+from explanation_text import generate_explanation
 
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
 
@@ -116,6 +117,9 @@ def analyze_url(url: str) -> dict:
         "trust_score": score_info["trust_score"],
         "risk_level": score_info["risk_level"],
         "phishing_probability": round(phishing_probability, 4),
+        "explanation_text": generate_explanation(
+            score_info["trust_score"], score_info["risk_level"], top_factors
+        ),
         "top_factors": top_factors,
     }
 

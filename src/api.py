@@ -82,6 +82,9 @@ class AnalyzeResponse(BaseModel):
     trust_score: int = Field(..., description="0 (certainly phishing) to 100 (certainly legitimate).")
     risk_level: str = Field(..., description="'safe', 'caution', or 'high_risk'.")
     phishing_probability: float
+    explanation_text: str = Field(
+        ..., description="Plain-English explanation generated from the top SHAP factors."
+    )
     top_factors: list[TopFactor] = Field(
         ..., description="Top SHAP-contributing features behind this specific prediction."
     )

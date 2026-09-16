@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Phishing Trust Extension</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <img src="icons/icon48.png" alt="" class="logo" />
+      <h1>Site Trust Check</h1>
+    </header>
+
+    <div id="state-loading" class="state">
+      <div class="spinner"></div>
+      <p>Analysing this site&hellip;</p>
+      <p class="hint">First check after starting the backend can take a
+        little longer while the model loads.</p>
+    </div>
+
+    <div id="state-error" class="state hidden">
+      <p class="error-title">Couldn't analyse this page</p>
+      <p id="error-message" class="hint"></p>
+    </div>
+
+    <div id="state-result" class="state hidden">
+      <div id="risk-badge" class="risk-badge">
+        <span id="risk-label" class="risk-label"></span>
+      </div>
+
+      <div class="score-row">
+        <span class="score-number" id="score-number">--</span>
+        <span class="score-suffix">/ 100 trust score</span>
+      </div>
+
+      <p class="url-display" id="url-display"></p>
+
+      <p class="explanation-text" id="explanation-text"></p>
+
+      <div class="factors">
+        <h2>Technical details</h2>
+        <ul id="factors-list" class="factors-list"></ul>
+      </div>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
