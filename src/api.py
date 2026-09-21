@@ -77,11 +77,20 @@ class TopFactor(BaseModel):
     shap_contribution: float
 
 
+class ThreatIntelligenceInfo(BaseModel):
+    used: bool = Field(..., description="Whether any external threat-intelligence source had data for this URL.")
+    blacklist_override: bool = Field(
+        ..., description="True if a high-confidence blacklist hit forced a high_risk verdict regardless of the ML score."
+    )
+    sources_available: int = Field(..., description="How many of the 3 external sources (Google Safe Browsing, VirusTotal, PhishTank) returned data.")
+
+
 class AnalyzeResponse(BaseModel):
     url: str
     trust_score: int = Field(..., description="0 (certainly phishing) to 100 (certainly legitimate).")
     risk_level: str = Field(..., description="'safe', 'caution', or 'high_risk'.")
     phishing_probability: float
+    threat_intelligence: ThreatIntelligenceInfo
     explanation_text: str = Field(
         ..., description="Plain-English explanation generated from the top SHAP factors."
     )

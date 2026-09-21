@@ -1,25 +1,44 @@
 """
 risk_scoring.py
 -----------------
-Converts a raw model probability into the normalised 0-100 trust score
-and categorical risk level described in Architecture Overview v2,
-Section 3.5 (Risk Aggregation / Scoring Engine) and Section 4 (System
-Output).
+Converts the ML model's prediction - now combined with the threat
+intelligence aggregation module (threat_intelligence.py) - into the
+normalised 0-100 trust score and categorical risk level described in
+Architecture Overview v2, Section 3.5 (Risk Aggregation / Scoring
+Engine) and Section 4 (System Output).
 
 WHY THIS IS ITS OWN MODULE, NOT INLINE IN THE API
 ----------------------------------------------------
-Per the Architecture Overview, the final score is meant to combine THREE
-signal sources - URL/domain features, threat intelligence, and ML
-classification - not the ML model's probability alone. Threat
-Intelligence Integration (Google Safe Browsing, VirusTotal, PhishTank) is
-the NEXT phase on the Gantt chart, not this one - it hasn't been built
-yet. Keeping the scoring logic in its own module, with an explicit (for
-now unused) slot for a threat-intelligence signal, means that next phase
-can plug in without changing the API endpoint or the ML pipeline at all -
-only combine_scores() needs to change. This is a deliberate design
-decision worth mentioning in the Methodology chapter: it shows the
-architecture was planned for the integration that comes next, not
-bolted on reactively.
+Per the Architecture Overview, the final score combines THREE signal
+sources - URL/domain features, threat intelligence, and ML
+classification. Keeping the combination logic in one place means the
+API endpoint and the ML pipeline never needed to change when threat
+intelligence was wired in later - only this module did, exactly as
+planned when the threat_intel_score parameter was first added as an
+unused placeholder.
+
+HOW THE TWO SIGNALS ARE COMBINED
+------------------------------------
+A simple weighted average: 60% ML model, 40% threat intelligence, used
+only when at least one threat-intelligence source actually returned data
+(see threat_intelligence.py - sources fail gracefully and often will
+have nothing to say about a brand-new or low-traffic URL). When no
+threat-intelligence source is available, the score falls back to the ML
+model alone - exactly the original single-signal behaviour.
+
+The 60/40 split is a deliberate, simple, fully explainable choice, not
+an empirically tuned parameter (there was no labelled "correct" blend
+ratio to tune against). It leans on the ML model because it has a
+directly measured accuracy on a held-out test set (Section 2.3 /
+train_xgboost.py); the threat-intelligence layer, in contrast, draws on
+external services whose accuracy for THIS project's URL population was
+not separately benchmarked, so it is weighted as strong corroborating
+evidence rather than the deciding signal. A natural extension - not
+implemented here - would be an override rule where a very high-
+confidence blacklist hit (e.g. Google Safe Browsing flagging the exact
+URL) forces a high-risk verdict regardless of the ML score, since a
+curated blacklist match is closer to ground truth than a statistical
+prediction; worth naming as future work in the Discussion chapter.
 """
 
 from typing import Optional
@@ -36,9 +55,24 @@ RISK_THRESHOLDS = [
     (0, "high_risk"),
 ]
 
+ML_WEIGHT = 0.6
+THREAT_INTEL_WEIGHT = 0.4
+
+# A near-certain blacklist hit (e.g. Google Safe Browsing directly
+# flagging this exact URL, or a verified PhishTank entry) is closer to
+# ground truth than a statistical model's uncertainty. Discovered during
+# manual testing: a 60/40 weighted blend alone let a confirmed blacklist
+# hit be diluted down to only "caution" when the ML model happened to
+# score the same URL as low-risk (e.g. ml=0.05, threat_intel=1.0 blended
+# to just 57/100) - understating a genuinely confirmed threat. This
+# override ensures a sufficiently confident external verdict cannot be
+# talked down by the ML side of the blend.
+BLACKLIST_OVERRIDE_THRESHOLD = 0.9
+BLACKLIST_OVERRIDE_TRUST_SCORE = 5
+
 
 def score_from_ml_probability(phishing_probability: float) -> int:
-    """Maps the model's P(phishing) onto a 0-100 TRUST score, where 100 =
+    """Maps a P(phishing) value onto a 0-100 TRUST score, where 100 =
     certainly legitimate and 0 = certainly phishing (the inverse of the
     model's own output, since the model predicts risk but the product
     communicates trust)."""
@@ -54,20 +88,31 @@ def risk_level_from_score(trust_score: int) -> str:
 
 
 def combine_scores(ml_probability: float, threat_intel_score: Optional[float] = None) -> dict:
-    """Single entry point the API calls. threat_intel_score is reserved
-    for the next project phase: a 0-1 risk score aggregated from Google
-    Safe Browsing / VirusTotal / PhishTank. When it's wired in, this
-    function - and only this function - will change to combine both
-    signals (e.g. a weighted average); nothing calling combine_scores()
-    needs to know that happened."""
-    if threat_intel_score is not None:
-        raise NotImplementedError(
-            "Threat intelligence integration is a later Gantt phase - "
-            "not yet implemented. Pass only ml_probability for now."
-        )
+    """Single entry point the API calls.
 
-    trust_score = score_from_ml_probability(ml_probability)
+    threat_intel_score is the 0-1 output of
+    threat_intelligence.get_threat_intelligence_score() - 1 meaning
+    strong consensus of malicious, 0 strong consensus of clean, or None
+    if no external source had data for this URL (in which case this
+    function behaves exactly as it did before threat intelligence was
+    added: ML score only)."""
+    if threat_intel_score is not None and threat_intel_score >= BLACKLIST_OVERRIDE_THRESHOLD:
+        return {
+            "trust_score": BLACKLIST_OVERRIDE_TRUST_SCORE,
+            "risk_level": risk_level_from_score(BLACKLIST_OVERRIDE_TRUST_SCORE),
+            "used_threat_intelligence": True,
+            "blacklist_override": True,
+        }
+
+    if threat_intel_score is None:
+        combined_probability = ml_probability
+    else:
+        combined_probability = (ML_WEIGHT * ml_probability) + (THREAT_INTEL_WEIGHT * threat_intel_score)
+
+    trust_score = score_from_ml_probability(combined_probability)
     return {
         "trust_score": trust_score,
         "risk_level": risk_level_from_score(trust_score),
+        "used_threat_intelligence": threat_intel_score is not None,
+        "blacklist_override": False,
     }

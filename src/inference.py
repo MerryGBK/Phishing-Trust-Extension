@@ -32,6 +32,7 @@ from preprocess import engineer_features, apply_preprocessor
 from explain_shap import build_tree_explainer
 from risk_scoring import combine_scores
 from explanation_text import generate_explanation
+from threat_intelligence import get_threat_intelligence_score
 
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
 
@@ -97,7 +98,16 @@ def analyze_url(url: str) -> dict:
     X = X.apply(pd.to_numeric, errors="coerce").fillna(0)
 
     phishing_probability = float(_model.predict_proba(X)[0, 1])
-    score_info = combine_scores(phishing_probability)
+
+    # Threat Intelligence layer (Architecture Overview Section 3.2 / O2).
+    # Runs after the ML feature extraction rather than fully in parallel
+    # with it, for simplicity - get_threat_intelligence_score() already
+    # parallelises its own three external calls internally. Running this
+    # concurrently with the WHOIS/SSL feature lookups above would shave
+    # more time off the total response, and is a reasonable, named future
+    # optimisation rather than something this version needed to do.
+    threat_intel_result = get_threat_intelligence_score(url)
+    score_info = combine_scores(phishing_probability, threat_intel_result["score"])
 
     shap_result = _explainer(X)
     contributions = pd.Series(shap_result.values[0], index=X.columns)
@@ -117,6 +127,11 @@ def analyze_url(url: str) -> dict:
         "trust_score": score_info["trust_score"],
         "risk_level": score_info["risk_level"],
         "phishing_probability": round(phishing_probability, 4),
+        "threat_intelligence": {
+            "used": score_info["used_threat_intelligence"],
+            "blacklist_override": score_info["blacklist_override"],
+            "sources_available": threat_intel_result["sources_available"],
+        },
         "explanation_text": generate_explanation(
             score_info["trust_score"], score_info["risk_level"], top_factors
         ),

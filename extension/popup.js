@@ -93,6 +93,16 @@ function renderResult(result) {
   }
 
   showState("state-result");
+
+  const tiStatus = document.getElementById("ti-status");
+  const ti = result.threat_intelligence;
+  if (ti.blacklist_override) {
+    tiStatus.textContent = "⚠ Confirmed on an external threat-intelligence blacklist";
+  } else if (ti.used) {
+    tiStatus.textContent = `Cross-checked against ${ti.sources_available} threat-intelligence source${ti.sources_available !== 1 ? "s" : ""}`;
+  } else {
+    tiStatus.textContent = "Threat-intelligence sources unavailable for this check - based on ML analysis only";
+  }
 }
 
 function renderError(message) {
