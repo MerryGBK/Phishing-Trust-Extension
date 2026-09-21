@@ -51,6 +51,11 @@ class TestEngineerFeatures:
             "num_special_chars": 1,
             "has_https": 1,
             "domain_age_days": 1000,
+            "domain_popularity_rank": 500,  # present in real data (feature_extraction.py
+                                             # always sets this key); engineer_features()
+                                             # drops it again immediately - see that
+                                             # function's docstring for the ablation
+                                             # study that led to its exclusion.
             "ssl_issuer": "Let's Encrypt",
             "ssl_not_before": "Aug 10 08:39:49 2026 GMT",
             "ssl_not_after": "Nov  2 08:39:48 2026 GMT",
@@ -82,6 +87,15 @@ class TestEngineerFeatures:
         unchanged to the model."""
         df = engineer_features(self._make_row(domain_age_days=500_000))
         assert df["domain_age_days"].iloc[0] <= 20_000
+
+    def test_domain_popularity_rank_excluded_from_deployed_features(self):
+        """Regression guard for the ablation-study decision: this feature
+        is fully computed by feature_extraction.py but deliberately
+        excluded here due to confirmed construction-bias data leakage
+        (see engineer_features()'s docstring). If a future change
+        accidentally lets it back in, this test will catch it."""
+        df = engineer_features(self._make_row())
+        assert "domain_popularity_rank" not in df.columns
 
     def test_negative_domain_age_clipped_to_zero(self):
         df = engineer_features(self._make_row(domain_age_days=-50))
