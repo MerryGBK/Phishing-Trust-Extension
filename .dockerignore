@@ -1,0 +1,22 @@
+# Keeps the Docker build context small and, more importantly, keeps
+# secrets and unrelated artefacts OUT of the image entirely.
+
+.env
+.env.example
+.git
+.gitignore
+__pycache__/
+*.pyc
+.DS_Store
+
+# Not needed by the running API - only by training/dev workflows.
+data/
+tests/
+notebooks/
+extension/
+*.md
+GITIGNORE_ADDITIONS.txt
+
+# The full (training) requirements file is intentionally NOT copied
+# into the image - see requirements-api.txt and Dockerfile comments.
+requirements.txt

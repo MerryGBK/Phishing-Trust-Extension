@@ -1,0 +1,15 @@
+# docker-compose.yml
+# -------------------
+# Convenience wrapper so the whole backend starts with one command:
+#     docker compose up
+# instead of remembering the full `docker build` + `docker run
+# --env-file .env -p 8000:8000` sequence every time.
+
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    restart: unless-stopped

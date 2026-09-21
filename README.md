@@ -97,3 +97,47 @@ class balance, check no column is entirely empty), the next phase per the
 Gantt chart is **Feature Engineering refinement + ML Model Training**
 (Random Forest, XGBoost, feedforward neural network) — that's a separate
 step, ask when you're ready for it.
+
+## Running the automated tests
+
+```bash
+pip install -r requirements.txt   # pytest is included
+pytest tests/ -v
+```
+
+These are unit tests, not end-to-end tests — they cover the pure-logic
+parts of the pipeline (feature extraction, category bucketing, risk
+scoring, the NLG explanation layer) that don't need a trained model or
+live network access, so they run in about a second. Several of them are
+direct regression guards for real bugs found during manual testing —
+read the docstring at the top of each `tests/test_*.py` file for exactly
+which bug each test class is protecting against.
+
+## Running the backend in Docker
+
+The backend is also available as a Docker image — see the Architecture
+Overview's Section 2.1 ("backend hosted within a Docker containerised
+environment"). This requires Docker Desktop installed locally, and a
+`.env` file with your API keys already set up (see the Threat
+Intelligence section above) — **and requires the models to already be
+trained** (`models/xgboost.joblib` and `models/preprocessor.joblib` must
+exist, since the image only serves a model, it doesn't train one).
+
+```bash
+docker compose up --build
+```
+
+Then the API is reachable at `http://127.0.0.1:8000/docs`, exactly as
+when running `uvicorn` directly — Docker just packages the same backend
+with its own isolated Python environment, which matters for the
+dissertation's Architecture Overview commitment and for reproducibility
+(anyone with Docker installed can run the exact same backend without
+first working through the Python version / package installation issues
+this README's Thonny instructions above had to walk through by hand).
+
+Note: the Docker image deliberately installs `requirements-api.txt`, a
+SMALLER set of dependencies than `requirements.txt` — see that file's
+own comments for why (short version: the container serves the deployed
+XGBoost model, it never retrains a neural network, so TensorFlow isn't
+needed inside it, keeping the image significantly smaller).
+

@@ -1,0 +1,31 @@
+# Runtime dependencies for the FastAPI backend ONLY (Docker image).
+#
+# This is deliberately a SUBSET of requirements.txt: the backend serves
+# an already-trained model, it never retrains one, so training-only
+# dependencies are excluded here to keep the image smaller and faster to
+# build:
+#   - tensorflow (~500MB+) - only train_neural_network.py imports it;
+#     the deployed model is XGBoost, and inference.py's import chain
+#     (feature_extraction, preprocess, explain_shap, risk_scoring,
+#     threat_intelligence, explanation_text) never touches TensorFlow -
+#     verified directly against every import statement in those files.
+#   - tqdm - only used by build_dataset.py's progress bar.
+#   - pytest - a development/test dependency, not needed at runtime.
+#
+# If requirements.txt changes, check whether the new dependency is
+# actually imported somewhere in the inference.py -> api.py call chain
+# before adding it here too.
+
+pandas>=2.0
+requests>=2.31
+tldextract>=5.1
+python-whois>=0.9.4
+scikit-learn>=1.4
+joblib>=1.3
+xgboost>=2.0
+shap>=0.46
+matplotlib>=3.7
+fastapi>=0.110
+uvicorn>=0.27
+numpy>=1.24
+python-dotenv>=1.0

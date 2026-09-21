@@ -122,9 +122,20 @@ def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
 def bucket_rare_categories(series: pd.Series, top_categories) -> pd.Series:
     """Any category not in top_categories (learned from the TRAINING set
     only) becomes 'other'. Missing values become 'missing' - its own
-    category, not silently merged into 'other'."""
+    category, not silently merged into 'other'.
+
+    Found via a unit test written after the fact (test_preprocess.py):
+    an earlier version only kept 'missing' as its own category when it
+    happened to be frequent enough to land in top_categories by chance
+    (fit_preprocessor() computes top_categories over the training data
+    AFTER filling NaN with 'missing', so a rare-missingness column would
+    have its missing rows silently folded into 'other' instead). Since
+    missingness itself can be informative (e.g. many phishing domains
+    hide WHOIS/SSL data), this now guarantees 'missing' is preserved
+    regardless of frequency, matching what the docstring always claimed."""
     filled = series.fillna("missing")
-    return filled.where(filled.isin(top_categories), "other")
+    is_known_or_missing = filled.isin(top_categories) | (filled == "missing")
+    return filled.where(is_known_or_missing, "other")
 
 
 def fit_preprocessor(train_df: pd.DataFrame) -> dict:
