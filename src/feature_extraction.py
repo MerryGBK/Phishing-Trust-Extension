@@ -30,10 +30,69 @@ import socket
 import ssl
 import datetime
 import html
+from pathlib import Path
 from urllib.parse import urlparse
 
 import tldextract
 import whois
+
+TRANCO_PATH = Path(__file__).resolve().parent.parent / "data" / "raw" / "tranco_top-1m.csv"
+# Any domain not found in the snapshot gets this rank - just outside the
+# real list, so it still sorts as "less popular than everything ranked"
+# for tree-based splits, without needing a separate missing-flag column.
+UNRANKED_POPULARITY = 1_000_001
+
+# Lazy-loaded, module-level cache: the Tranco snapshot is ~1 million rows
+# (~22MB). Loading it into a dict once and reusing it for every URL in a
+# 10,000-row dataset build is the difference between a few seconds and
+# re-parsing a 22MB file 10,000 times. None means "not loaded yet";
+# an empty dict means "file missing, popularity feature degrades to
+# always-unranked" - handled gracefully, not a crash, consistent with
+# every other network/data-dependent feature in this file.
+_tranco_ranks = None
+
+
+def _load_tranco_ranks() -> dict:
+    global _tranco_ranks
+    if _tranco_ranks is not None:
+        return _tranco_ranks
+    _tranco_ranks = {}
+    if not TRANCO_PATH.exists():
+        return _tranco_ranks
+    with open(TRANCO_PATH, encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            parts = line.strip().split(",", 1)
+            if len(parts) != 2:
+                continue
+            rank_str, domain = parts
+            try:
+                _tranco_ranks[domain.lower()] = int(rank_str)
+            except ValueError:
+                continue
+    return _tranco_ranks
+
+
+def get_domain_popularity_rank(domain: str) -> int:
+    """Looks up a domain's rank in the local Tranco top-1M snapshot
+    (data/raw/tranco_top-1m.csv, the same file download_data.py fetches).
+
+    IMPORTANT METHODOLOGICAL NOTE: this project's legitimate training
+    URLs are themselves sampled FROM this same Tranco list
+    (build_dataset.py's load_legitimate_urls). That means, by
+    construction, almost every label=0 training row will have a real
+    rank, while almost every label=1 (phishing) row will be unranked -
+    a strong, genuinely real-world pattern (phishing domains essentially
+    never appear on legitimate popularity rankings), not an artefact
+    like the earlier num_subdomains issue. It is still worth naming as a
+    limitation in the dissertation: a domain being ABSENT from a static,
+    dated top-1M snapshot is not proof of illegitimacy - many small but
+    entirely legitimate sites (a local business, a new but genuine
+    startup) would also be unranked, so this feature should corroborate
+    other signals, not be relied on alone. This is exactly why it enters
+    the model as one numeric feature among many rather than as an
+    overriding rule."""
+    ranks = _load_tranco_ranks()
+    return ranks.get(domain.lower(), UNRANKED_POPULARITY)
 
 # Known public URL-shortening / link-redirect services. Extend this list if
 # your dataset throws up others during exploration - qrco.de and q-r.to
@@ -90,6 +149,7 @@ def extract_lexical_features(url: str) -> dict:
         "has_https": int(parsed.scheme == "https"),
         "domain": domain,
         "suffix": ext.suffix.lower() if ext.suffix else "",
+        "domain_popularity_rank": get_domain_popularity_rank(domain) if domain else UNRANKED_POPULARITY,
     }
 
 

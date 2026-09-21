@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from feature_extraction import is_ip_address, extract_lexical_features
+from feature_extraction import is_ip_address, extract_lexical_features, UNRANKED_POPULARITY
 
 
 class TestIsIpAddress:
@@ -95,6 +95,19 @@ class TestExtractLexicalFeatures:
         # it's counting something sensible, not the exact literal count,
         # so this test doesn't silently break if SPECIAL_CHARS is tuned.
         assert f["num_special_chars"] > 0
+
+    def test_popularity_rank_key_always_present(self):
+        # Whether or not a real Tranco snapshot is available in this test
+        # environment, every feature dict must include this key - inference.py
+        # and preprocess.py both assume it exists unconditionally.
+        f = extract_lexical_features("https://example.com")
+        assert "domain_popularity_rank" in f
+        assert isinstance(f["domain_popularity_rank"], int)
+
+    def test_unranked_domain_gets_sentinel_value(self):
+        # A domain that (almost certainly) isn't in any real top-1M list.
+        f = extract_lexical_features("https://this-domain-should-not-exist-anywhere-xyz123.test")
+        assert f["domain_popularity_rank"] == UNRANKED_POPULARITY
 
 
 if __name__ == "__main__":

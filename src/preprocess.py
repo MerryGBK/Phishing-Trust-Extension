@@ -115,6 +115,30 @@ def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
     df["ssl_validity_days"] = df["ssl_validity_days"].clip(lower=0, upper=3650)
     df["domain_age_days"] = df["domain_age_days"].clip(lower=0, upper=20000)
 
+    # domain_popularity_rank is deliberately EXCLUDED from the deployed
+    # feature set, despite being fully implemented in
+    # feature_extraction.py and present in the raw dataset. An ablation
+    # study (src/ablation_popularity_feature.py) found that including it
+    # inflated test-set F1 from ~0.96 to ~0.997 - a gap far outside the
+    # range any published phishing-detection result in the Literature
+    # Review achieves. Investigation confirmed the cause: this project's
+    # legitimate training URLs are themselves sampled from the same
+    # Tranco list used to compute the feature, so the model was
+    # substantially learning "is this URL absent from Tranco?" - a
+    # near-tautological shortcut tied to how the dataset was constructed,
+    # not a genuinely generalisable phishing signal. Deploying it would
+    # also likely increase false positives in practice: many real,
+    # legitimate but less-famous sites (small businesses, regional sites)
+    # are absent from any static top-1M snapshot too.
+    #
+    # The feature is left implemented and documented, not deleted,
+    # because (a) it fulfils Architecture Overview's "domain popularity
+    # rank" commitment as a properly tested design decision rather than
+    # an unexplored gap, and (b) future work could revisit it using a
+    # popularity source independent from the one used to construct the
+    # training data, removing this specific leakage risk.
+    df = df.drop(columns=["domain_popularity_rank"])
+
     df = df.drop(columns=["url", "domain", "ssl_not_before", "ssl_not_after"])
     return df
 

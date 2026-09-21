@@ -175,6 +175,19 @@ def _ssl_issuer(feature_name, value, contribution):
 # The returned int is the sentence's own polarity (+1 risky, -1 legitimate,
 # 0 neutral) - see module docstring for why this is self-declared rather
 # than taken from the raw SHAP sign.
+def _domain_popularity_rank(value, contribution):
+    rank = int(value)
+    if rank >= 1_000_001:  # UNRANKED_POPULARITY sentinel from feature_extraction.py
+        return ("this domain does not appear among the top 1 million most-visited "
+                 "sites worldwide, which is common for both brand-new legitimate "
+                 "sites and for phishing domains"), 1
+    if rank <= 100_000:
+        return (f"this domain ranks among the top {rank:,} most-visited sites "
+                 "worldwide, strongly consistent with a well-known, legitimate site"), -1
+    return (f"this domain ranks around #{rank:,} among the most-visited sites "
+             "worldwide - present on the list, but not especially prominent"), -1
+
+
 _TEMPLATES = {
     "url_length": _url_length,
     "domain_age_days": _domain_age_days,
@@ -185,6 +198,7 @@ _TEMPLATES = {
     "has_valid_ssl": _has_valid_ssl,
     "ssl_validity_days": _ssl_validity_days,
     "num_special_chars": _num_special_chars,
+    "domain_popularity_rank": _domain_popularity_rank,
 }
 
 MAX_SENTENCES = 3

@@ -1,24 +1,24 @@
 {
   "model": "neural_network",
   "best_config": {
-    "name": "medium",
+    "name": "wider",
     "hidden_layers": [
-      64,
-      32
+      128,
+      64
     ],
-    "dropout": 0.3,
-    "epochs_used": 50
+    "dropout": 0.4,
+    "epochs_used": 36
   },
   "validation_metrics": {
-    "precision": 0.9598337950138505,
-    "recall": 0.924,
-    "f1": 0.9415760869565217,
-    "auc_roc": 0.9804853333333333
+    "precision": 0.963276836158192,
+    "recall": 0.9093333333333333,
+    "f1": 0.9355281207133059,
+    "auc_roc": 0.9802559999999999
   },
   "test_metrics": {
-    "precision": 0.9644808743169399,
-    "recall": 0.9413333333333334,
-    "f1": 0.9527665317139001,
-    "auc_roc": 0.9842817777777779
+    "precision": 0.9638888888888889,
+    "recall": 0.9253333333333333,
+    "f1": 0.9442176870748299,
+    "auc_roc": 0.9846426666666666
   }
 }
