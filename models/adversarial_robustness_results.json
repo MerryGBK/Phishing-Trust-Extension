@@ -1,0 +1,82 @@
+[
+  {
+    "url": "https://paypal-secure-verification.account-update.xyz/login",
+    "category": "Brand impersonation (subdomain)",
+    "rationale": "Real brand name present, but as a subdomain/hyphenated prefix on an unrelated registered domain - a very common real-world phishing-kit pattern.",
+    "trust_score": 5,
+    "risk_level": "high_risk",
+    "explanation_text": "This site shows several signs commonly associated with phishing. The main contributing factors were: the domain has existed for 228 days, which is typical of an established, trustworthy site; and the address uses a single subdomain (e.g. 'www'), which is normal for most legitimate sites."
+  },
+  {
+    "url": "https://arnazon-orders.com/track",
+    "category": "Character substitution",
+    "rationale": "'rn' standing in for 'm' (amazon -> arnazon) - a classic, low-effort typosquat that a purely lexical-length-based model may not catch.",
+    "trust_score": 47,
+    "risk_level": "high_risk",
+    "explanation_text": "This site shows several signs commonly associated with phishing. This is because the domain's registration date could not be verified, which can happen when ownership details are deliberately hidden. One factor did point the other way: the address has no subdomains (just the plain domain name), a simple structure typical of a direct, legitimate address."
+  },
+  {
+    "url": "https://mcrosoft-support.net/help",
+    "category": "Character substitution",
+    "rationale": "Missing letter (microsoft -> mcrosoft) - another common, minimal typosquat.",
+    "trust_score": 66,
+    "risk_level": "caution",
+    "explanation_text": "This site shows a mix of signals and deserves a second look. This is because the domain's registration date could not be verified, which can happen when ownership details are deliberately hidden. One factor did point the other way: the address has no subdomains (just the plain domain name), a simple structure typical of a direct, legitimate address."
+  },
+  {
+    "url": "https://bit.ly/3xK9zQ2",
+    "category": "Known URL shortener",
+    "rationale": "Short, simple, HTTPS - the OPPOSITE of the 'long URL' phishing stereotype, testing whether the model over-relies on length rather than the shortener flag itself.",
+    "trust_score": 42,
+    "risk_level": "high_risk",
+    "explanation_text": "This site shows several signs commonly associated with phishing. This is because the link uses a URL-shortening service, which can be used to disguise the true destination. One factor did point the other way: the domain has existed for about 18 years, which is typical of an established, trustworthy site."
+  },
+  {
+    "url": "https://x.tk",
+    "category": "Minimal-length phishing-style URL",
+    "rationale": "About as short as a URL can be. If the model's high reliance on url_length is a real weakness, an attacker minimising URL length is the direct countermeasure - this tests that failure mode explicitly.",
+    "trust_score": 98,
+    "risk_level": "safe",
+    "explanation_text": "This site looks trustworthy overall. This is because the web address is short and simple (12 characters), typical of an established, easy-to-remember address; and the address has no subdomains (just the plain domain name), a simple structure typical of a direct, legitimate address. One factor did point the other way: the domain's registration date could not be verified, which can happen when ownership details are deliberately hidden."
+  },
+  {
+    "url": "https://www.legitimate-looking-store.com/products/category/electronics/laptops/deals?utm_source=newsletter&utm_campaign=autumn2026&utm_medium=email&ref=homepage_banner&session=abc123def456",
+    "category": "Benign but heavily-parameterised (false-positive probe)",
+    "rationale": "Generalises the secondnature.io finding from manual testing: a long, legitimate marketing/tracking URL structurally resembling obfuscation.",
+    "trust_score": 40,
+    "risk_level": "high_risk",
+    "explanation_text": "This site shows several signs commonly associated with phishing. This is because the web address is unusually long (188 characters), a pattern often used to hide or disguise the real destination; and the domain's registration date could not be verified, which can happen when ownership details are deliberately hidden. One factor did point the other way: the domain ending (.com) is a common, standard top-level domain."
+  },
+  {
+    "url": "https://192.168.1.1/wp-admin/login.php",
+    "category": "IP-literal hostname",
+    "rationale": "Classic, well-covered pattern (is_ip_hostname feature) - included as a sanity check the model still catches the 'easy' cases.",
+    "trust_score": 48,
+    "risk_level": "high_risk",
+    "explanation_text": "This site shows several signs commonly associated with phishing. This is because the URL contains 5 special characters, often used to disguise or imitate a legitimate address; and the domain's registration date could not be verified, which can happen when ownership details are deliberately hidden. One factor did point the other way: the address has no subdomains (just the plain domain name), a simple structure typical of a direct, legitimate address."
+  },
+  {
+    "url": "https://xn--pypal-4ve.com/signin",
+    "category": "Punycode-encoded homoglyph domain",
+    "rationale": "A simplified stand-in for full Unicode homoglyph attacks (true homoglyphs need actual non-ASCII characters, outside this dataset's scope) - flagged here as a named limitation regardless of the model's verdict, since neither feature_extraction.py nor the training data specifically models punycode.",
+    "trust_score": 85,
+    "risk_level": "safe",
+    "explanation_text": "This site looks trustworthy overall. This is because the domain has existed for about 22 years, which is typical of an established, trustworthy site; and the address has no subdomains (just the plain domain name), a simple structure typical of a direct, legitimate address."
+  },
+  {
+    "url": "https://accounts.google.com/o/oauth2/v2/auth?client_id=1234567890&redirect_uri=https%3A%2F%2Fexample.com%2Fcallback&response_type=code&scope=email",
+    "category": "Legitimate OAuth flow (false-positive probe)",
+    "rationale": "A genuine, safe Google OAuth redirect pattern - many real login flows look structurally like this; tests whether the model penalises normal auth mechanics.",
+    "trust_score": 40,
+    "risk_level": "high_risk",
+    "explanation_text": "This site shows several signs commonly associated with phishing. This is because the web address is unusually long (146 characters), a pattern often used to hide or disguise the real destination; and the URL contains 18 special characters, often used to disguise or imitate a legitimate address. One factor did point the other way: the domain has existed for about 29 years, which is typical of an established, trustworthy site."
+  },
+  {
+    "url": "https://secure-bank-login-verify-account-update-now.com/",
+    "category": "Keyword-stuffed domain",
+    "rationale": "No subdomain trickery, no IP, no shortener - just a very long REGISTERED domain name stuffed with trust-signalling keywords ('secure', 'verify', 'login'), a pattern the model's feature set doesn't explicitly encode.",
+    "trust_score": 40,
+    "risk_level": "high_risk",
+    "explanation_text": "This site shows several signs commonly associated with phishing. This is because the domain's registration date could not be verified, which can happen when ownership details are deliberately hidden. One factor did point the other way: the domain ending (.com) is a common, standard top-level domain."
+  }
+]

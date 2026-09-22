@@ -86,6 +86,27 @@ class TestCombineScores:
         result = combine_scores(ml_probability=0.1, threat_intel_score=0.5)
         assert result["blacklist_override"] is False
 
+    def test_low_threat_intel_never_dilutes_confident_ml_detection(self):
+        """Regression guard for a real bug found via baseline_comparison.py:
+        a plain weighted average let a 'not flagged' threat-intel reading
+        (the common case for not-yet-blacklisted phishing) pull a
+        confident, correct ML phishing detection down toward 'safe',
+        measurably hurting recall (0.96 -> 0.90 on a 100-URL sample).
+        Threat intelligence may raise the risk estimate but must never
+        lower it below what the ML model alone determined."""
+        ml_only = combine_scores(ml_probability=0.9, threat_intel_score=None)
+        combined = combine_scores(ml_probability=0.9, threat_intel_score=0.0)
+        assert combined["trust_score"] <= ml_only["trust_score"]
+        assert combined["risk_level"] == "high_risk"
+
+    def test_moderate_threat_intel_can_still_increase_caution(self):
+        """The fix must not break the other direction: a threat-intel
+        score more suspicious than the ML model alone should still be
+        able to raise the risk estimate."""
+        ml_only = combine_scores(ml_probability=0.1, threat_intel_score=None)
+        combined = combine_scores(ml_probability=0.1, threat_intel_score=0.6)
+        assert combined["trust_score"] < ml_only["trust_score"]
+
     def test_both_high_risk_agree(self):
         result = combine_scores(ml_probability=0.95, threat_intel_score=0.9)
         assert result["risk_level"] == "high_risk"

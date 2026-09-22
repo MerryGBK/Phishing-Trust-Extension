@@ -107,7 +107,21 @@ def combine_scores(ml_probability: float, threat_intel_score: Optional[float] = 
     if threat_intel_score is None:
         combined_probability = ml_probability
     else:
-        combined_probability = (ML_WEIGHT * ml_probability) + (THREAT_INTEL_WEIGHT * threat_intel_score)
+        weighted_blend = (ML_WEIGHT * ml_probability) + (THREAT_INTEL_WEIGHT * threat_intel_score)
+        # Found via baseline_comparison.py: a plain weighted average let a
+        # LOW threat-intel score (the common case - most phishing sites
+        # simply aren't blacklisted yet, per Oest et al.'s ~11-hour lag
+        # finding in the Literature Review) dilute a CORRECT, confident ML
+        # detection down toward "safe" - measured as a real recall drop
+        # (0.96 ML-only -> 0.90 combined) on a 100-URL sample. "Not
+        # flagged" is absence of evidence, not evidence of absence, so it
+        # should never be allowed to override a stronger ML signal in the
+        # cautious direction. Taking the max means threat intelligence can
+        # still raise the risk estimate (when it's more suspicious than
+        # ML alone - the moderate-suspicion case still works exactly as
+        # before), but can never lower it below the ML model's own
+        # judgement.
+        combined_probability = max(ml_probability, weighted_blend)
 
     trust_score = score_from_ml_probability(combined_probability)
     return {
