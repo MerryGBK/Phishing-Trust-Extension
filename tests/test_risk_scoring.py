@@ -112,5 +112,57 @@ class TestCombineScores:
         assert result["risk_level"] == "high_risk"
 
 
+class TestChildSafeMode:
+    """child_safe=False (the default, used by every test above this
+    class) must be completely unaffected by these thresholds existing -
+    that is what all the tests above already pin. These tests cover the
+    stricter, opt-in child_safe=True profile added for the child-safe
+    feature: a narrower 'safe' band (>=90, vs the standard >=80), no
+    middle 'caution' tier at all, and a lower blacklist-override bar."""
+
+    def test_default_is_not_child_safe(self):
+        # A score that is comfortably "safe" under the standard profile...
+        result = combine_scores(ml_probability=0.15, threat_intel_score=None)
+        assert result["risk_level"] == "safe"
+
+    def test_score_that_is_safe_normally_is_high_risk_in_child_safe_mode(self):
+        # ...but the same score/probability is NOT enough to be "safe"
+        # under the stricter child-safe threshold (score_from_ml_probability
+        # (0.15) == 85, which is >= 80 but < 90).
+        result = combine_scores(ml_probability=0.15, threat_intel_score=None, child_safe=True)
+        assert result["risk_level"] == "high_risk"
+
+    def test_child_safe_has_no_caution_tier(self):
+        for probability in (0.05, 0.15, 0.25, 0.45):
+            result = combine_scores(ml_probability=probability, child_safe=True)
+            assert result["risk_level"] in ("safe", "high_risk")
+
+    def test_child_safe_boundary_90_is_safe(self):
+        assert risk_level_from_score(90, child_safe=True) == "safe"
+
+    def test_child_safe_just_below_90_is_high_risk(self):
+        assert risk_level_from_score(89, child_safe=True) == "high_risk"
+
+    def test_non_child_safe_boundary_90_still_just_safe_as_before(self):
+        # Regression guard: adding CHILD_SAFE_RISK_THRESHOLDS must not
+        # change the standard RISK_THRESHOLDS behaviour at all.
+        assert risk_level_from_score(90, child_safe=False) == "safe"
+        assert risk_level_from_score(79, child_safe=False) == "caution"
+
+    def test_child_safe_blacklist_override_triggers_at_lower_threshold(self):
+        # 0.7 would NOT trigger the standard 0.9 override, but must
+        # trigger the child-safe 0.6 override.
+        standard = combine_scores(ml_probability=0.05, threat_intel_score=0.7, child_safe=False)
+        child_safe = combine_scores(ml_probability=0.05, threat_intel_score=0.7, child_safe=True)
+        assert standard["blacklist_override"] is False
+        assert child_safe["blacklist_override"] is True
+        assert child_safe["risk_level"] == "high_risk"
+
+    def test_child_safe_override_result_is_still_high_risk_not_safe(self):
+        result = combine_scores(ml_probability=0.05, threat_intel_score=1.0, child_safe=True)
+        assert result["risk_level"] == "high_risk"
+        assert result["blacklist_override"] is True
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))

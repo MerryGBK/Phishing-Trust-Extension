@@ -51,10 +51,27 @@ against the overall verdict - never by the raw SHAP sign - so a sentence
 can never be labelled as supporting a conclusion it doesn't actually
 support.
 
+CHILD-SAFE MODE
+---------------
+generate_explanation() takes an optional child_safe flag. When set, it
+returns a much shorter, plain-language message instead of the normal
+SHAP-derived paragraph: one short sentence plus, for "high_risk" only, a
+single concrete instruction ("Don't type in any passwords or personal
+information. Tell a parent or guardian."). This is a genuinely different
+text path (_CHILD_OPENERS below), not a truncated version of the adult
+explanation - the adult sentences ("the SSL certificate is issued by
+DigiCert" and similar) assume vocabulary and context a child audience
+cannot be assumed to have, so shortening them by cutting words would
+still leave language they are not equipped to interpret. Which SHAP
+factors were behind the verdict is still available to a curious parent
+via the normal (non-child-safe) explanation and the "Technical details"
+list in the popup; child-safe mode simply doesn't lead with it.
+
 USAGE
 -----
     from explanation_text import generate_explanation
     text = generate_explanation(trust_score, risk_level, top_factors)
+    child_text = generate_explanation(trust_score, risk_level, top_factors, child_safe=True)
 """
 
 
@@ -209,6 +226,24 @@ _OPENERS = {
     "high_risk": "This site shows several signs commonly associated with phishing.",
 }
 
+# Child-safe mode's own message set - see the module docstring's
+# "CHILD-SAFE MODE" section for why this is a separate, purpose-written
+# set of sentences rather than a shortened version of _OPENERS above.
+# child_safe combine_scores() only ever produces "safe" or "high_risk"
+# (CHILD_SAFE_RISK_THRESHOLDS has no middle tier), but "caution" is kept
+# here too so this function degrades sensibly if ever called with
+# child_safe=True and a non-child-safe risk_level.
+_CHILD_OPENERS = {
+    "safe": "This website looks safe to use.",
+    "caution": "This website might not be safe. Ask a parent or guardian before using it.",
+    "high_risk": "This website is not safe.",
+}
+
+_CHILD_HIGH_RISK_INSTRUCTION = (
+    "Don't type in your name, password, or any other personal information. "
+    "Tell a parent or guardian."
+)
+
 
 def _sentence_for_factor(factor: dict):
     name = factor["feature"]
@@ -224,7 +259,9 @@ def _sentence_for_factor(factor: dict):
     return None, 0
 
 
-def generate_explanation(trust_score: int, risk_level: str, top_factors: list) -> str:
+def generate_explanation(
+    trust_score: int, risk_level: str, top_factors: list, child_safe: bool = False
+) -> str:
     """Builds a short paragraph: one opening sentence set by risk_level,
     followed by up to MAX_SENTENCES clauses drawn from the top SHAP
     factors (already sorted by magnitude by inference.py).
@@ -235,7 +272,18 @@ def generate_explanation(trust_score: int, risk_level: str, top_factors: list) -
     is still real and worth surfacing, but is phrased as an explicit,
     self-consistent caveat rather than mixed in as if it were
     straightforward supporting evidence.
+
+    child_safe=True skips all of the above and returns the short,
+    plain-language _CHILD_OPENERS message instead (plus one concrete
+    instruction for "high_risk"), deliberately leaving out the
+    SHAP-derived technical reasoning - see the module docstring.
     """
+    if child_safe:
+        opener = _CHILD_OPENERS.get(risk_level, "This website could not be checked.")
+        if risk_level == "high_risk":
+            return f"{opener} {_CHILD_HIGH_RISK_INSTRUCTION}"
+        return opener
+
     verdict_wants_positive = risk_level != "safe"
 
     agreeing, disagreeing = [], []

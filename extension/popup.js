@@ -27,10 +27,24 @@
  * read solely when the user opens the popup, not continuously in the
  * background. This is a deliberate minimal-permission choice consistent
  * with the proposal's GDPR/privacy stance (Section 2.4): the extension
- * never has standing access to browsing history.
+ * never has standing access to browsing history. The 'storage'
+ * permission (added for the child-safe toggle below) only ever holds a
+ * single boolean on the local device - it is not synced and does not
+ * expand what the extension can read about the user's browsing.
+ *
+ * CHILD-SAFE TOGGLE
+ * -------------------
+ * The toggle's state is persisted with chrome.storage.local (not just an
+ * in-memory variable) so it survives the popup being closed and reopened
+ * - a parent/child is expected to set it once, not every time they check
+ * a site. It defaults to OFF: the extension is a general-purpose trust
+ * checker first, and child-safe mode is an opt-in, stricter profile
+ * layered on top (see risk_scoring.py / explanation_text.py), not the
+ * default experience.
  */
 
 const BACKEND_URL = "http://127.0.0.1:8000/analyze";
+const CHILD_SAFE_STORAGE_KEY = "childSafeMode";
 
 // Translates raw model feature names into short, human-readable phrases.
 // Anything not in this map falls back to the raw name (still readable,
@@ -77,19 +91,31 @@ function renderResult(result) {
   document.getElementById("url-display").textContent = result.url;
   document.getElementById("explanation-text").textContent = result.explanation_text;
 
-  const list = document.getElementById("factors-list");
-  list.innerHTML = "";
-  for (const factor of result.top_factors) {
-    const increasesRisk = factor.shap_contribution > 0;
-    const li = document.createElement("li");
-    li.className = "factor-item";
-    li.innerHTML = `
-      <span class="factor-arrow ${increasesRisk ? "increases" : "decreases"}">
-        ${increasesRisk ? "\u25B2" : "\u25BC"}
-      </span>
-      <span class="factor-text">${humanizeFeature(factor.feature)}</span>
-    `;
-    list.appendChild(li);
+  document.querySelector(".app").classList.toggle("child-safe", !!result.child_safe);
+
+  // The SHAP "Technical details" list assumes vocabulary (SSL issuers,
+  // subdomain counts) that child-safe mode's plain-language explanation
+  // deliberately avoids leading with - showing it anyway alongside a
+  // "This website is not safe" message would undercut the simpler
+  // message with a wall of jargon. It stays available the moment the
+  // toggle is switched back off.
+  const factorsSection = document.getElementById("factors-section");
+  factorsSection.classList.toggle("hidden", !!result.child_safe);
+  if (!result.child_safe) {
+    const list = document.getElementById("factors-list");
+    list.innerHTML = "";
+    for (const factor of result.top_factors) {
+      const increasesRisk = factor.shap_contribution > 0;
+      const li = document.createElement("li");
+      li.className = "factor-item";
+      li.innerHTML = `
+        <span class="factor-arrow ${increasesRisk ? "increases" : "decreases"}">
+          ${increasesRisk ? "\u25B2" : "\u25BC"}
+        </span>
+        <span class="factor-text">${humanizeFeature(factor.feature)}</span>
+      `;
+      list.appendChild(li);
+    }
   }
 
   showState("state-result");
@@ -110,6 +136,26 @@ function renderError(message) {
   showState("state-error");
 }
 
+async function getChildSafeMode() {
+  try {
+    const stored = await chrome.storage.local.get(CHILD_SAFE_STORAGE_KEY);
+    return !!stored[CHILD_SAFE_STORAGE_KEY];
+  } catch (e) {
+    // chrome.storage unavailable (shouldn't happen with the permission
+    // granted, but fail safe to the default OFF rather than throwing).
+    return false;
+  }
+}
+
+async function setChildSafeMode(enabled) {
+  try {
+    await chrome.storage.local.set({ [CHILD_SAFE_STORAGE_KEY]: enabled });
+  } catch (e) {
+    // Best-effort persistence only - the toggle still works for the
+    // current popup session even if storage write fails.
+  }
+}
+
 async function analyzeCurrentTab() {
   showState("state-loading");
 
@@ -126,11 +172,13 @@ async function analyzeCurrentTab() {
     return;
   }
 
+  const childSafe = await getChildSafeMode();
+
   try {
     const response = await fetch(BACKEND_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url: tab.url }),
+      body: JSON.stringify({ url: tab.url, child_safe: childSafe }),
     });
 
     if (!response.ok) {
@@ -151,4 +199,18 @@ async function analyzeCurrentTab() {
   }
 }
 
-document.addEventListener("DOMContentLoaded", analyzeCurrentTab);
+async function initChildSafeToggle() {
+  const toggle = document.getElementById("child-safe-toggle");
+  toggle.checked = await getChildSafeMode();
+  toggle.addEventListener("change", async () => {
+    await setChildSafeMode(toggle.checked);
+    // Re-run the analysis immediately so switching the toggle updates the
+    // currently-shown result rather than only affecting the next check.
+    analyzeCurrentTab();
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  initChildSafeToggle();
+  analyzeCurrentTab();
+});

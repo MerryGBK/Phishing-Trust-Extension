@@ -48,6 +48,44 @@ body {
   text-align: center;
 }
 
+/* Child-safe toggle - sits below the header so it's visible in every
+   state (loading, error, result), since it's a setting, not a result. */
+.child-safe-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-text);
+  padding: 6px 8px;
+  margin-bottom: 12px;
+  background: #f8f9fa;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.child-safe-toggle input {
+  cursor: pointer;
+}
+
+/* Applied to .app when child-safe mode is on, so the whole popup reads
+   as simpler/friendlier rather than just swapping the explanation text -
+   a larger badge and score are easier for a younger user to read at a
+   glance. */
+.app.child-safe .risk-badge {
+  font-size: 16px;
+  padding: 6px 18px;
+}
+
+.app.child-safe .score-number {
+  font-size: 52px;
+}
+
+.app.child-safe .explanation-text {
+  font-size: 15px;
+  font-weight: 500;
+}
+
 .hidden {
   display: none;
 }

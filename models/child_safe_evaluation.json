@@ -1,0 +1,19 @@
+{
+  "dataset": "data/processed/test.csv",
+  "n_rows": 1500,
+  "note": "Offline re-scoring of the existing held-out test split only - no threat_intel_score (not available for historical CSV rows), and no real child participants (out of ethical scope). See module docstring.",
+  "standard_profile": {
+    "phishing_sites_flagged_rate": 0.972,
+    "phishing_sites_missed_as_safe_rate": 0.028,
+    "legitimate_sites_flagged_rate": 0.092,
+    "n_phishing": 750,
+    "n_legitimate": 750
+  },
+  "child_safe_profile": {
+    "phishing_sites_flagged_rate": 0.984,
+    "phishing_sites_missed_as_safe_rate": 0.016,
+    "legitimate_sites_flagged_rate": 0.1667,
+    "n_phishing": 750,
+    "n_legitimate": 750
+  }
+}

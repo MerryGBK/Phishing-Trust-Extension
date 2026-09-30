@@ -80,5 +80,47 @@ class TestBasicOutput:
             assert isinstance(text, str) and len(text) > 0
 
 
+class TestChildSafeExplanations:
+    """child_safe=True must return the short, plain-language message path
+    (_CHILD_OPENERS), not a trimmed version of the normal SHAP-derived
+    paragraph - see explanation_text.py's module docstring for why."""
+
+    def test_child_safe_safe_message_is_short_and_plain(self):
+        factors = [factor("domain_age_days", 10591, shap_contribution=1.8827)]
+        text = generate_explanation(95, "safe", factors, child_safe=True)
+        assert text == "This website looks safe to use."
+
+    def test_child_safe_high_risk_includes_concrete_instruction(self):
+        factors = [factor("has_https", 0, shap_contribution=4.0)]
+        text = generate_explanation(5, "high_risk", factors, child_safe=True)
+        assert "not safe" in text.lower()
+        assert "tell a parent or guardian" in text.lower()
+        assert "password" in text.lower()
+
+    def test_child_safe_ignores_top_factors_content(self):
+        # The child-safe message must not leak SHAP/technical vocabulary
+        # regardless of which factors are passed in.
+        factors = [
+            factor("ssl_issuer_DigiCert", 1, shap_contribution=-0.5),
+            factor("num_subdomains", 4, shap_contribution=1.2),
+        ]
+        text = generate_explanation(20, "high_risk", factors, child_safe=True)
+        assert "subdomain" not in text.lower()
+        assert "ssl" not in text.lower()
+        assert "digicert" not in text.lower()
+
+    def test_child_safe_with_no_factors_still_returns_message(self):
+        text = generate_explanation(95, "safe", [], child_safe=True)
+        assert isinstance(text, str) and len(text) > 0
+
+    def test_non_child_safe_call_is_unaffected(self):
+        # Regression guard: adding the child_safe branch must not change
+        # default (child_safe=False) behaviour at all.
+        factors = [factor("domain_age_days", 10591, shap_contribution=1.8827)]
+        text = generate_explanation(81, "safe", factors)
+        assert "established" in text.lower() or "trustworthy" in text.lower()
+        assert text != "This website looks safe to use."
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))

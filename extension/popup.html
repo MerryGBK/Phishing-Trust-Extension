@@ -12,6 +12,11 @@
       <h1>Site Trust Check</h1>
     </header>
 
+    <label class="child-safe-toggle" for="child-safe-toggle">
+      <input type="checkbox" id="child-safe-toggle" />
+      <span>Child-safe mode</span>
+    </label>
+
     <div id="state-loading" class="state">
       <div class="spinner"></div>
       <p>Analysing this site&hellip;</p>
@@ -38,7 +43,7 @@
 
       <p class="explanation-text" id="explanation-text"></p>
 
-      <div class="factors">
+      <div class="factors" id="factors-section">
         <h2>Technical details</h2>
         <ul id="factors-list" class="factors-list"></ul>
       </div>

@@ -69,6 +69,15 @@ class AnalyzeRequest(BaseModel):
     # and confirmed to otherwise return a confident (and meaningless)
     # "safe" result for garbage input like "not a url $$$".
     url: HttpUrl = Field(..., examples=["https://example.com"], description="The URL to assess.")
+    child_safe: bool = Field(
+        False,
+        description=(
+            "If true, applies the stricter child-safe risk thresholds and a "
+            "short, plain-language explanation_text intended for a younger "
+            "or less experienced user, instead of the standard scoring "
+            "profile (see risk_scoring.py / explanation_text.py)."
+        ),
+    )
 
 
 class TopFactor(BaseModel):
@@ -97,6 +106,7 @@ class AnalyzeResponse(BaseModel):
     top_factors: list[TopFactor] = Field(
         ..., description="Top SHAP-contributing features behind this specific prediction."
     )
+    child_safe: bool = Field(..., description="Whether the child-safe scoring/explanation profile was applied to this result.")
 
 
 @app.get("/health")
@@ -109,7 +119,7 @@ def health():
 @app.post("/analyze", response_model=AnalyzeResponse)
 def analyze(request: AnalyzeRequest):
     try:
-        return analyze_url(str(request.url))
+        return analyze_url(str(request.url), child_safe=request.child_safe)
     except FileNotFoundError as e:
         # Models not trained/present - a setup problem, not a bad request.
         raise HTTPException(status_code=503, detail=str(e))

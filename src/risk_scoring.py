@@ -55,6 +55,33 @@ RISK_THRESHOLDS = [
     (0, "high_risk"),
 ]
 
+# CHILD-SAFE MODE
+# ----------------
+# An optional, stricter scoring profile added after the interim proposal,
+# aimed at a younger/less experienced end user who cannot be expected to
+# weigh a "caution" verdict sensibly themselves. Rather than a separate
+# model or a separate pipeline, child-safe mode narrows the SAME 0-100
+# trust score onto tighter bands: the "safe" band shrinks from >=80 to
+# >=90, and everything that would ordinarily read as "caution" (50-89) is
+# collapsed into "high_risk" once the score drops below 90. This
+# deliberately trades recall of genuinely-fine sites for a much lower
+# tolerance of ambiguous ones - "when unsure, block" - which is the
+# opposite trade-off to the standard profile and is why it is a separate,
+# opt-in threshold table rather than a change to RISK_THRESHOLDS itself.
+#
+# This band was not tuned against a labelled "how risky does this feel to
+# a child" dataset either - no such data exists, and collecting it from
+# real children raises exactly the ethical/consent problems noted in the
+# project's Ethics Form, so it is not attempted here. The 90/0 split is a
+# deliberate design choice (make the "safe" band meaningfully narrower,
+# remove the middle tier entirely), evaluated only by re-running it over
+# the existing labelled test set (see evaluate_child_safe_mode.py) to
+# confirm it behaves as intended - not validated with real child users.
+CHILD_SAFE_RISK_THRESHOLDS = [
+    (90, "safe"),
+    (0, "high_risk"),
+]
+
 ML_WEIGHT = 0.6
 THREAT_INTEL_WEIGHT = 0.4
 
@@ -70,6 +97,14 @@ THREAT_INTEL_WEIGHT = 0.4
 BLACKLIST_OVERRIDE_THRESHOLD = 0.9
 BLACKLIST_OVERRIDE_TRUST_SCORE = 5
 
+# Child-safe mode also lowers the bar for the blacklist override itself:
+# a merely MODERATE external suspicion (e.g. one of three threat-intel
+# sources raising a flag, rather than a confirmed consensus hit) is
+# treated as disqualifying rather than just "worth weighing in". This is
+# the same "when unsure, block" principle applied to the threat-intel
+# side of combine_scores(), not only the ML side.
+CHILD_SAFE_BLACKLIST_OVERRIDE_THRESHOLD = 0.6
+
 
 def score_from_ml_probability(phishing_probability: float) -> int:
     """Maps a P(phishing) value onto a 0-100 TRUST score, where 100 =
@@ -80,14 +115,19 @@ def score_from_ml_probability(phishing_probability: float) -> int:
     return round(max(0, min(100, trust)))
 
 
-def risk_level_from_score(trust_score: int) -> str:
-    for threshold, label in RISK_THRESHOLDS:
+def risk_level_from_score(trust_score: int, child_safe: bool = False) -> str:
+    thresholds = CHILD_SAFE_RISK_THRESHOLDS if child_safe else RISK_THRESHOLDS
+    for threshold, label in thresholds:
         if trust_score >= threshold:
             return label
     return "high_risk"
 
 
-def combine_scores(ml_probability: float, threat_intel_score: Optional[float] = None) -> dict:
+def combine_scores(
+    ml_probability: float,
+    threat_intel_score: Optional[float] = None,
+    child_safe: bool = False,
+) -> dict:
     """Single entry point the API calls.
 
     threat_intel_score is the 0-1 output of
@@ -95,11 +135,21 @@ def combine_scores(ml_probability: float, threat_intel_score: Optional[float] = 
     strong consensus of malicious, 0 strong consensus of clean, or None
     if no external source had data for this URL (in which case this
     function behaves exactly as it did before threat intelligence was
-    added: ML score only)."""
-    if threat_intel_score is not None and threat_intel_score >= BLACKLIST_OVERRIDE_THRESHOLD:
+    added: ML score only).
+
+    child_safe switches to the stricter CHILD_SAFE_RISK_THRESHOLDS band
+    and the lower CHILD_SAFE_BLACKLIST_OVERRIDE_THRESHOLD (see module
+    docstring above). It changes only which thresholds are applied to the
+    same underlying combined_probability - the blending logic itself
+    (max of the ML score and the weighted blend, never diluting a
+    confident ML detection) is identical in both modes."""
+    override_threshold = (
+        CHILD_SAFE_BLACKLIST_OVERRIDE_THRESHOLD if child_safe else BLACKLIST_OVERRIDE_THRESHOLD
+    )
+    if threat_intel_score is not None and threat_intel_score >= override_threshold:
         return {
             "trust_score": BLACKLIST_OVERRIDE_TRUST_SCORE,
-            "risk_level": risk_level_from_score(BLACKLIST_OVERRIDE_TRUST_SCORE),
+            "risk_level": risk_level_from_score(BLACKLIST_OVERRIDE_TRUST_SCORE, child_safe),
             "used_threat_intelligence": True,
             "blacklist_override": True,
         }
@@ -126,7 +176,7 @@ def combine_scores(ml_probability: float, threat_intel_score: Optional[float] = 
     trust_score = score_from_ml_probability(combined_probability)
     return {
         "trust_score": trust_score,
-        "risk_level": risk_level_from_score(trust_score),
+        "risk_level": risk_level_from_score(trust_score, child_safe),
         "used_threat_intelligence": threat_intel_score is not None,
         "blacklist_override": False,
     }

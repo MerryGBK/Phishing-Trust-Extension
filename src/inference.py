@@ -77,10 +77,17 @@ def _build_feature_row(url: str) -> pd.DataFrame:
     return pd.DataFrame([raw])
 
 
-def analyze_url(url: str) -> dict:
+def analyze_url(url: str, child_safe: bool = False) -> dict:
     """Returns a trust score, risk level, and the top SHAP-contributing
     features for a single URL - the same three things the Chrome
-    extension will eventually render (Architecture Overview Section 4)."""
+    extension will eventually render (Architecture Overview Section 4).
+
+    child_safe forwards to combine_scores() (stricter risk thresholds,
+    lower blacklist-override bar) and to generate_explanation() (short,
+    plain-language wording instead of the SHAP-derived paragraph). The
+    underlying ML prediction, threat-intelligence lookup, and top_factors
+    list are unaffected - child_safe only changes how the same evidence
+    is thresholded and phrased, not what evidence is gathered."""
     _load_artifacts()
 
     row_df = _build_feature_row(url)
@@ -107,7 +114,7 @@ def analyze_url(url: str) -> dict:
     # more time off the total response, and is a reasonable, named future
     # optimisation rather than something this version needed to do.
     threat_intel_result = get_threat_intelligence_score(url)
-    score_info = combine_scores(phishing_probability, threat_intel_result["score"])
+    score_info = combine_scores(phishing_probability, threat_intel_result["score"], child_safe=child_safe)
 
     shap_result = _explainer(X)
     contributions = pd.Series(shap_result.values[0], index=X.columns)
@@ -133,14 +140,17 @@ def analyze_url(url: str) -> dict:
             "sources_available": threat_intel_result["sources_available"],
         },
         "explanation_text": generate_explanation(
-            score_info["trust_score"], score_info["risk_level"], top_factors
+            score_info["trust_score"], score_info["risk_level"], top_factors, child_safe=child_safe
         ),
         "top_factors": top_factors,
+        "child_safe": child_safe,
     }
 
 
 if __name__ == "__main__":
-    # Quick manual check: python src/inference.py <url>
-    test_url = sys.argv[1] if len(sys.argv) > 1 else "https://www.google.com"
+    # Quick manual check: python src/inference.py <url> [--child-safe]
+    args = [a for a in sys.argv[1:] if a != "--child-safe"]
+    test_url = args[0] if args else "https://www.google.com"
+    child_safe_flag = "--child-safe" in sys.argv[1:]
     import json
-    print(json.dumps(analyze_url(test_url), indent=2))
+    print(json.dumps(analyze_url(test_url, child_safe=child_safe_flag), indent=2))
