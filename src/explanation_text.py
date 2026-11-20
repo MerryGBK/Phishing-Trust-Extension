@@ -259,8 +259,36 @@ def _sentence_for_factor(factor: dict):
     return None, 0
 
 
+_FACTOR_LABELS = {
+    "url_length": "the length of the web address",
+    "num_subdomains": "the number of subdomains",
+    "uses_shortener": "the use of a URL-shortening service",
+    "has_https": "whether the connection uses HTTPS",
+    "has_valid_ssl": "whether a valid SSL certificate was found",
+    "ssl_validity_days": "the validity period of the SSL certificate",
+    "num_special_chars": "the number of special characters in the address",
+    "domain_age_days": "the age of the domain",
+    "domain_age_missing": "the missing domain registration date",
+}
+
+
+def _label_for_factor(factor: dict) -> str:
+    name = factor["feature"]
+    if name in _FACTOR_LABELS:
+        return _FACTOR_LABELS[name]
+    if name.startswith("suffix_"):
+        return f"the domain ending (.{name.replace('suffix_', '')})"
+    if name.startswith("ssl_issuer_"):
+        return "the SSL certificate issuer"
+    return name.replace("_", " ")
+
+
 def generate_explanation(
-    trust_score: int, risk_level: str, top_factors: list, child_safe: bool = False
+    trust_score: int,
+    risk_level: str,
+    top_factors: list,
+    child_safe: bool = False,
+    domain_age_known: bool = True,
 ) -> str:
     """Builds a short paragraph: one opening sentence set by risk_level,
     followed by up to MAX_SENTENCES clauses drawn from the top SHAP
@@ -272,6 +300,11 @@ def generate_explanation(
     is still real and worth surfacing, but is phrased as an explicit,
     self-consistent caveat rather than mixed in as if it were
     straightforward supporting evidence.
+
+    domain_age_known=False means the domain age was NOT retrieved (WHOIS
+    failed) and domain_age_days holds an imputed median, not a real age.
+    The age sentence is then dropped, so the text never presents an
+    imputed number as the real age of the domain.
 
     child_safe=True skips all of the above and returns the short,
     plain-language _CHILD_OPENERS message instead (plus one concrete
@@ -288,26 +321,54 @@ def generate_explanation(
 
     agreeing, disagreeing = [], []
     for factor in top_factors:
+        if factor["feature"] == "domain_age_days" and not domain_age_known:
+            continue
         sentence, polarity = _sentence_for_factor(factor)
         if not sentence or polarity == 0:
             continue
         supports_verdict = (polarity > 0) == verdict_wants_positive
         (agreeing if supports_verdict else disagreeing).append(sentence)
 
+    if not domain_age_known:
+        missing_sentence, missing_polarity = _domain_age_missing(1.0, 0.0)
+        if (missing_polarity > 0) == verdict_wants_positive:
+            agreeing.insert(0, missing_sentence)
+        else:
+            disagreeing.insert(0, missing_sentence)
+
+    # If the single strongest SHAP driver has no polarised sentence of its
+    # own (e.g. url_length in the neutral 30-60 range), it would silently
+    # vanish from the text. Name it so the explanation never omits the
+    # factor that moved the score most.
+    usable = [f for f in top_factors
+              if not (f["feature"] == "domain_age_days" and not domain_age_known)]
+    if usable and risk_level != "safe":
+        top_sentence, top_polarity = _sentence_for_factor(usable[0])
+        if not top_sentence or top_polarity == 0:
+            agreeing.insert(0, f"the model weighed {_label_for_factor(usable[0])} "
+                               "most heavily in this score")
+
     opener = _OPENERS.get(risk_level, "")
 
     clauses = agreeing[:MAX_SENTENCES]
 
     if not clauses:
-        # Edge case: none of the top factors happened to have a polarity
-        # matching the verdict (can happen when the strongest SHAP
-        # contributors are ones this file doesn't have a strongly-worded
-        # template for). Fall back to whatever was found rather than
-        # returning a bare, unexplained opener.
-        fallback = disagreeing[:MAX_SENTENCES]
-        if not fallback:
-            return opener
-        body = "The main contributing factors were: " + "; and ".join(fallback) + "."
+        # None of the top factors points the same way as the verdict. Say
+        # so plainly and name the strongest SHAP driver, instead of listing
+        # reassuring factors as if they were the reasons for the verdict.
+        usable = [f for f in top_factors
+                  if not (f["feature"] == "domain_age_days" and not domain_age_known)]
+        if not usable or risk_level == "safe":
+            fallback = disagreeing[:MAX_SENTENCES]
+            if not fallback:
+                return opener
+            return f"{opener} The main contributing factors were: " + "; and ".join(fallback) + "."
+        driver = _label_for_factor(usable[0])
+        body = f"The model's score was driven mainly by {driver}."
+        if disagreeing:
+            body += (" Most other visible factors look ordinary on their own ("
+                     + "; and ".join(disagreeing[:2])
+                     + "), so the verdict rests on the combination rather than on one obvious warning sign.")
         return f"{opener} {body}"
 
     body = "This is because " + "; and ".join(clauses) + "."

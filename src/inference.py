@@ -140,7 +140,11 @@ def analyze_url(url: str, child_safe: bool = False) -> dict:
             "sources_available": threat_intel_result["sources_available"],
         },
         "explanation_text": generate_explanation(
-            score_info["trust_score"], score_info["risk_level"], top_factors, child_safe=child_safe
+            score_info["trust_score"], score_info["risk_level"], top_factors,
+            child_safe=child_safe,
+            # When WHOIS returned no date, domain_age_days holds the imputed
+            # training median, so the text must not describe it as a real age.
+            domain_age_known=not bool(X.iloc[0].get("domain_age_missing", 0)),
         ),
         "top_factors": top_factors,
         "child_safe": child_safe,

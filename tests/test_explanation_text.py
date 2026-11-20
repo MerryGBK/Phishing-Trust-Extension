@@ -80,6 +80,35 @@ class TestBasicOutput:
             assert isinstance(text, str) and len(text) > 0
 
 
+class TestExample41Regression:
+    """Example 4.1 of the report: high_risk verdict whose top factors are
+    all reassuring. The text must name the real driver (url_length) and
+    must not present an imputed domain age as a real one."""
+
+    FACTORS = [
+        factor("url_length", 44.0, 5.1632),
+        factor("suffix_dev", 1.0, 2.4994),
+        factor("domain_age_days", 4689.0, 0.5476),
+        factor("ssl_issuer_Google Trust Services", 1.0, 0.2973),
+        factor("suffix_other", 0.0, 0.2523),
+    ]
+
+    def test_names_strongest_driver_when_nothing_agrees_with_verdict(self):
+        text = generate_explanation(0, "high_risk", self.FACTORS, domain_age_known=False)
+        assert "length of the web address" in text
+        assert "main contributing factors" not in text
+
+    def test_imputed_age_is_never_stated_as_real(self):
+        text = generate_explanation(0, "high_risk", self.FACTORS, domain_age_known=False)
+        assert "13 years" not in text
+        assert "established" not in text.lower()
+
+    def test_known_age_still_described_normally(self):
+        factors = [factor("domain_age_days", 10591, 1.8827)]
+        text = generate_explanation(81, "safe", factors, domain_age_known=True)
+        assert "established" in text.lower() or "trustworthy" in text.lower()
+
+
 class TestChildSafeExplanations:
     """child_safe=True must return the short, plain-language message path
     (_CHILD_OPENERS), not a trimmed version of the normal SHAP-derived

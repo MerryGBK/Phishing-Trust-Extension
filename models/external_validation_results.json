@@ -1,0 +1,40 @@
+{
+  "overall": {
+    "n": 422,
+    "tp": 116,
+    "fp": 14,
+    "fn": 6,
+    "tn": 286,
+    "precision": 0.8923,
+    "recall": 0.9508,
+    "f1": 0.9206,
+    "false_positive_rate": 0.0467
+  },
+  "by_source": {
+    "Majestic Million": {
+      "n": 300,
+      "tp": 0,
+      "fp": 14,
+      "fn": 0,
+      "tn": 286,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "false_positive_rate": 0.0467
+    },
+    "OpenPhish": {
+      "n": 122,
+      "tp": 116,
+      "fp": 0,
+      "fn": 6,
+      "tn": 0,
+      "precision": 1.0,
+      "recall": 0.9508,
+      "f1": 0.9748,
+      "false_positive_rate": null
+    }
+  },
+  "failed_lookups": 0,
+  "first_error": null,
+  "note": "ML model only; URLs and domains present in the training dataset were excluded."
+}
