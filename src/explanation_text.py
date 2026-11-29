@@ -175,6 +175,10 @@ def _suffix(feature_name, value, contribution):
     if tld in risky_tlds:
         return (f"the domain ending (.{tld}) is one seen more often on "
                  "disposable or malicious sites than on established ones"), 1
+    if contribution > 0:
+        # A standard ending can still push this particular prediction towards
+        # phishing; say so rather than calling it reassuring.
+        return f"the domain ending (.{tld}) raised the risk score for this site", 1
     return f"the domain ending (.{tld}) is a common, standard top-level domain", -1
 
 
@@ -184,6 +188,8 @@ def _ssl_issuer(feature_name, value, contribution):
     issuer = feature_name.replace("ssl_issuer_", "")
     if issuer in ("other", "missing"):
         return None, 0
+    if contribution > 0:
+        return f"the SSL certificate issuer ({issuer}) raised the risk score for this site", 1
     return (f"the SSL certificate is issued by {issuer}, a widely recognised "
              "certificate authority"), -1
 
@@ -234,7 +240,7 @@ _OPENERS = {
 # here too so this function degrades sensibly if ever called with
 # child_safe=True and a non-child-safe risk_level.
 _CHILD_OPENERS = {
-    "safe": "This website looks safe to use.",
+    "safe": "No strong signs of phishing were found. Always ask a trusted adult before sharing personal information.",
     "caution": "This website might not be safe. Ask a parent or guardian before using it.",
     "high_risk": "This website is not safe.",
 }
@@ -325,6 +331,11 @@ def generate_explanation(
             continue
         sentence, polarity = _sentence_for_factor(factor)
         if not sentence or polarity == 0:
+            continue
+        # Never describe a factor as pointing one way when its SHAP value
+        # pushed this prediction the other way.
+        contribution = factor.get("shap_contribution", 0)
+        if contribution and (contribution > 0) != (polarity > 0):
             continue
         supports_verdict = (polarity > 0) == verdict_wants_positive
         (agreeing if supports_verdict else disagreeing).append(sentence)

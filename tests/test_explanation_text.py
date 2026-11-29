@@ -117,7 +117,8 @@ class TestChildSafeExplanations:
     def test_child_safe_safe_message_is_short_and_plain(self):
         factors = [factor("domain_age_days", 10591, shap_contribution=1.8827)]
         text = generate_explanation(95, "safe", factors, child_safe=True)
-        assert text == "This website looks safe to use."
+        assert text == ("No strong signs of phishing were found. "
+                        "Always ask a trusted adult before sharing personal information.")
 
     def test_child_safe_high_risk_includes_concrete_instruction(self):
         factors = [factor("has_https", 0, shap_contribution=4.0)]
@@ -153,3 +154,24 @@ class TestChildSafeExplanations:
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))
+
+
+class TestShapSignConsistency:
+    def test_standard_tld_with_positive_shap_is_not_called_reassuring(self):
+        from explanation_text import generate_explanation
+        factors = [
+            {"feature": "url_length", "value": 44.0, "shap_contribution": 5.16},
+            {"feature": "suffix_dev", "value": 1.0, "shap_contribution": 2.50},
+        ]
+        text = generate_explanation(0, "high_risk", factors)
+        assert "point the other way" not in text
+        assert ".dev" in text and "raised the risk score" in text
+
+    def test_reassuring_sentence_with_opposite_shap_sign_is_dropped(self):
+        from explanation_text import generate_explanation
+        factors = [
+            {"feature": "url_length", "value": 44.0, "shap_contribution": 5.16},
+            {"feature": "ssl_issuer_Google Trust Services", "value": 1.0, "shap_contribution": 0.30},
+        ]
+        text = generate_explanation(0, "high_risk", factors)
+        assert "widely recognised certificate authority" not in text
